@@ -22,8 +22,10 @@ def is_markdown_feed(feed_info: dict) -> bool:
     return url.endswith(".md") or url.endswith(".md.txt")
 
 
-# 見出し末尾に付く Markdoc 風の属性タグ（例: `{% id="11-02-2026" %}`）
-_HEADING_ATTR_RE = re.compile(r"\s*\{%.*?%\}\s*$")
+# 見出し末尾に付く属性指定。Gemini API changelog はこれまでに次の2形式を使っている。
+# - Markdoc 風の属性タグ: `{% id="11-02-2026" %}`
+# - 見出しアンカー: `{#12-16-2026}`
+_HEADING_ATTR_RE = re.compile(r"\s*(?:\{%.*?%\}|\{#[^}]*\})\s*$")
 
 
 def _normalize_heading(line: str) -> str:
