@@ -136,3 +136,18 @@ class TestHeadingAttributes:
         plain = parse_md_feed(URL, "## May 28, 2026\n\nBody\n")
         tagged = parse_md_feed(URL, '## May 28, 2026  {% id="05-28-2026" %}\n\nBody\n')
         assert plain[0]["id"] == tagged[0]["id"]
+
+    def test_parses_heading_with_trailing_anchor(self):
+        text = (
+            "# Release notes\n\n"
+            "## December 16, 2026 {#12-16-2026}\n\n* Item A\n\n"
+            "## December 15, 2026 {#12-15-2026}\n\n* Item B\n"
+        )
+        entries = parse_md_feed(URL, text)
+        assert [e["title"] for e in entries] == ["December 16, 2026", "December 15, 2026"]
+        assert entries[0]["published_parsed"].tm_mday == 16
+
+    def test_id_unaffected_by_anchor(self):
+        plain = parse_md_feed(URL, "## May 28, 2026\n\nBody\n")
+        anchored = parse_md_feed(URL, "## May 28, 2026 {#05-28-2026}\n\nBody\n")
+        assert plain[0]["id"] == anchored[0]["id"]
