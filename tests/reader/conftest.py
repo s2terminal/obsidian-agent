@@ -35,6 +35,21 @@ def pytest_configure(config):
     )
 
 
+@pytest.fixture(autouse=True)
+def fake_openrouter_models(monkeypatch):
+    """reader check がテスト中に OpenRouter のモデル一覧 API を呼ばないようにする。"""
+    from reader import model_check
+
+    models = {
+        "google/gemini-3.8-flash": {
+            "id": "google/gemini-3.8-flash",
+            "supported_parameters": ["response_format", "structured_outputs"],
+        },
+    }
+    monkeypatch.setattr(model_check, "fetch_openrouter_models", lambda: models)
+    return models
+
+
 @pytest.fixture
 def sample_articles():
     """テスト用の記事データリスト。"""

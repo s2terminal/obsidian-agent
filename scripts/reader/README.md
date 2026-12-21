@@ -27,6 +27,7 @@ podman compose run --rm app python main.py reader check --summarize
 - mise、またはPodmanとPodman Compose
 - `.env`に `OPENROUTER_API_KEY` とホスト側の必要なパスを設定
 - 要約に使うモデルは `READER_MODEL` で変更できる（OpenRouter のモデル slug。未設定なら `google/gemini-3.8-flash`）
+- `READER_MODEL` を変えたら `mise run feed_check` で確認する。モデルが OpenRouter に存在するかと、構造化出力に対応しているかを表示する
 
 ## ファイル構成
 
@@ -93,7 +94,7 @@ feeds:
 
 | コマンド | 動作 |
 |---|---|
-| `reader check` | 設定と取得位置・未処理件数を表示（取得なし） |
+| `reader check` | モデルの確認結果と、設定・取得位置・未処理件数を表示（フィードの取得なし） |
 | `reader check --fetch` | 実際にフィードを取得して、取得件数・新着件数・要約対象の目安を表示 |
 | `reader check --summarize` | 取得した記事の要約まで行い標準出力へ流す |
 | `reader check --summarize --limit N` | 要約を全フィード合計で `N` 件までに絞る |

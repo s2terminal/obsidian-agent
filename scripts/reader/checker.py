@@ -2,6 +2,7 @@
 
 いずれのモードでも status.yaml・キャッシュ・要約ファイルには書き込まない。
 """
+from reader import model_check
 from reader.cache import load_cache
 from reader.config import MAX_ARTICLES, MAX_ARTICLES_NEW, get_raindrop_access_token
 from reader.feed import feed_id, load_feeds, parse_last_fetched
@@ -59,16 +60,24 @@ def _print_fetch(feed: dict) -> None:
     print(f"    summarize    : 最大{min(new_count + retry_count, limit)}件（上限 {limit}件・目安）")
 
 
+def _print_model() -> None:
+    """要約に使うモデルと、OpenRouter で使えるかの確認結果を表示する。"""
+    result = model_check.check_reader_model()
+    print(f"モデル: {result.model}（{model_check.describe_model_source()}）")
+    print(f"    確認         : {result.message}")
+
+
 def check(*, fetch: bool = False, summarize: bool = False, limit: int | None = None) -> None:
-    """ソース設定と取得位置・未処理件数を表示する。
+    """要約に使うモデルの確認結果と、ソース設定・取得位置・未処理件数を表示する。
 
     fetch: 実際にフィードを取得して、取得件数と要約対象の目安を表示する。
     summarize: 取得に加えて要約まで行い、標準出力へ流す（ファイルや状態は更新しない）。
     limit: summarize 時に要約する記事の合計の上限。None なら各フィードの上限まで要約する。
     """
+    _print_model()
     feeds_data = load_feeds()
     feeds = feeds_data.get("feeds", [])
-    print(f"フィード数: {len(feeds)}")
+    print(f"\nフィード数: {len(feeds)}")
     for i, feed in enumerate(feeds, 1):
         fid = feed_id(feed) or "(ID未設定)"
         active = feed.get("active", True)
