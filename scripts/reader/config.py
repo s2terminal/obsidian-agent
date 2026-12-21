@@ -11,8 +11,10 @@ from common.config import (
 
 __all__ = [
     "DEFAULT_MODEL",
+    "DEFAULT_DECISION_MODEL",
     "OPENROUTER_BASE_URL",
     "get_reader_model",
+    "get_decision_model",
     "get_openrouter_api_key",
     "get_slack_webhook_url",
     "get_timezone",
@@ -31,6 +33,8 @@ CACHE_DIR = SCRIPT_DIR / ".cache"
 
 # OpenRouter のモデル slug。READER_MODEL 環境変数で上書きできる
 DEFAULT_MODEL = "google/gemini-3.8-flash"
+# 要約形式の判定に使う OpenRouter Decisions API のモデル slug。READER_DECISION_MODEL 環境変数で上書きできる
+DEFAULT_DECISION_MODEL = "google/gemini-decision-2"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 MAX_ARTICLES = 5  # フィードごとに要約する最大記事数
 MAX_ARTICLES_NEW = 1  # last_fetched 未設定（新規追加）フィードに適用する最大記事数
@@ -39,6 +43,11 @@ MAX_ARTICLES_NEW = 1  # last_fetched 未設定（新規追加）フィードに�
 def get_reader_model() -> str:
     """要約に使う OpenRouter のモデル slug を返す。未設定・空なら DEFAULT_MODEL。"""
     return os.getenv("READER_MODEL", "").strip() or DEFAULT_MODEL
+
+
+def get_decision_model() -> str:
+    """要約形式の判定に使う Decisions モデルの slug を返す。未設定・空なら DEFAULT_DECISION_MODEL。"""
+    return os.getenv("READER_DECISION_MODEL", "").strip() or DEFAULT_DECISION_MODEL
 
 
 def get_openrouter_api_key() -> str:
