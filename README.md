@@ -111,6 +111,10 @@ mise run test -- -m llm_eval -s
 F値が `tests/reader/test_config.json` の `response_match_score` 以上なら合格です。
 `READER_MODEL` や `READER_DECISION_MODEL` を変えて実行すると、モデルごとの要約を比べられます。
 
+重要度の回帰テスト（`tests/reader/test_importance_eval.py`）も `llm_eval` マーカーで実行されます。
+`tests/reader/importance_eval.test.json` の各記事について、判定した重要度が `expected_importance` と一致すれば合格です。
+重要度の基準を変えたときは、このテストで既存の記事の判定が崩れていないかを確かめてください。
+
 ## Raindrop の後で読む
 
 `.env` に `RAINDROP_ACCESS_TOKEN` を設定し、`feed.md` にコレクション URL を追加します。

@@ -1,0 +1,32 @@
+{
+  "eval_cases": [
+    {
+      "id": "dev_tool_release_with_new_features",
+      "expected_importance": 4,
+      "note": "日常的に使う開発ツールの、新機能を含むリリース。転載を避けるため、架空のツールの架空の記事",
+      "title": "toolbox v2026.12.14: Per-host HTTP credentials for private mirrors and package indexes",
+      "content": "<h2>Highlights</h2>\n<p>toolbox is a command-line version manager and task runner for development tools such as Node.js, Python and Go. This release adds per-host credentials for private registries, a new <code>toolbox outdated --json</code> output, and faster installs on Linux.</p>\n<h3>Features</h3>\n<ul>\n<li><strong>auth:</strong> support per-host HTTP credentials for private mirrors and package indexes. Credentials can be set in <code>toolbox.toml</code> under <code>[auth.hosts]</code> or via <code>TOOLBOX_AUTH_&lt;HOST&gt;</code> environment variables.</li>\n<li><strong>outdated:</strong> add <code>--json</code> flag to print outdated tools in machine-readable form for CI.</li>\n<li><strong>install:</strong> download and extract archives in parallel, reducing install time by about 30% for large toolchains.</li>\n<li><strong>python:</strong> allow pinning a custom package index per project.</li>\n<li><strong>tasks:</strong> tasks can now declare <code>depends_post</code> to run cleanup tasks after the main task finishes.</li>\n</ul>\n<h3>Bug Fixes</h3>\n<ul>\n<li><strong>shims:</strong> fix shims not being regenerated after uninstalling a tool.</li>\n<li><strong>config:</strong> respect <code>TOOLBOX_CONFIG_DIR</code> when resolving global config on Windows.</li>\n<li><strong>node:</strong> verify checksums for prebuilt binaries downloaded from mirrors.</li>\n</ul>\n<h3>Breaking Changes</h3>\n<ul>\n<li>The deprecated <code>toolbox global</code> command has been removed. Use <code>toolbox use --global</code> instead.</li>\n</ul>\n<h3>Upgrading</h3>\n<p>Run <code>toolbox self-update</code> to upgrade. If you use private mirrors, see the new authentication docs for migrating from <code>.netrc</code>.</p>"
+    },
+    {
+      "id": "product_changelog_minor_update",
+      "expected_importance": 2,
+      "note": "特定製品の細かい更新（changelog の1項目）。転載を避けるため、架空の製品の架空の記事",
+      "title": "Code scanning webhook for completed SARIF uploads",
+      "content": "<p>A new <code>scan_upload.completed</code> webhook event is now available for code scanning in ExampleHub. The event is sent when processing of an uploaded SARIF file finishes, and includes the upload ID, the analysis status, and the number of alerts found.</p>\n<p>Previously, integrations had to poll the upload status API to know when results were ready. With this event, CI systems and security tools can react as soon as processing completes.</p>\n<p>To subscribe, select the <strong>Code scanning upload</strong> event in your repository or organization webhook settings. The event is available on all plans that include code scanning.</p>\n<p>Learn more in the webhook events documentation.</p>"
+    },
+    {
+      "id": "simple_news_article",
+      "expected_importance": 2,
+      "note": "解説を含まない簡単な事実報道。summarizer_eval.test.json と同じ記事",
+      "title": "東京都、2026年4月から公共交通機関の運賃を値上げへ",
+      "content": "東京都は12日、2026年4月1日から都営地下鉄・都バスの運賃を平均10%値上げすると発表した。物価上昇や設備維持費の増加が主な理由で、初乗り運賃は180円から200円に改定される。"
+    },
+    {
+      "id": "game_review_2025",
+      "expected_importance": 3,
+      "note": "筆者の経験や意見を述べた記事。summarizer_eval.test.json と同じ記事",
+      "title": "2025年のゲームを振り返る",
+      "content": "2025年のゲームを振り返る\n自分のペースでゲームをやる\n2025年は「自分のペースでゲームをやる」「ゲーム側の都合にペースを左右されないようにする」というのを自分のルールとして決めて意識していた。具"
+    }
+  ]
+}

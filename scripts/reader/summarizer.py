@@ -54,7 +54,9 @@ MAX_CONTENT_CHARS = 8000
 
 # 記事の重要度は OpenRouter の Decisions API（POST /decisions）の score 型で5段階判定する。
 # 重要度の基準・一文要約にする境目・出力の表記は、ここが唯一の定義（README には書かない）。
-# score は criteria の添字（0〜4）の期待値として連続値で返るため、四捨五入して 1〜5 に直す。
+# 回答の probabilities は criteria の添字（"0"〜"4"）ごとの確率で、最も確率の高い段階を重要度（1〜5）とする。
+# score（確率による期待値）は、確率の低い段階にも引っ張られて中間の値になりやすいため、
+# probabilities が無いときの代わりにだけ使う。
 IMPORTANCE_QUESTION_KEY = "importance"
 IMPORTANCE_LEVELS = 5
 IMPORTANCE_QUESTION: dict[str, Any] = {
@@ -64,14 +66,18 @@ IMPORTANCE_QUESTION: dict[str, Any] = {
         "1: ほとんど価値のない記事。宣伝や告知だけの記事、内容の薄い記事。",
         (
             "2: 人事発表、イベント告知、価格改定など、分析や解説を含まない簡単な事実報道。"
+            "特定の製品やサービスの細かい更新（1つの機能追加や仕様変更など、changelog の1項目程度のもの）。"
             "要点がほぼ1つで、短いニュースとして伝えれば十分な記事。"
         ),
         (
             "3: 新しいコンセプト、技術、知見を解説する記事。"
-            "新機能や背景説明があるソフトウェアリリースや製品発表。"
             "筆者の経験、考察、意見を述べた記事。論点や要点が複数ある記事。"
         ),
-        "4: 深い分析や比較を含み、背景から理解する価値が高い記事。",
+        (
+            "4: 開発者が日常的に使う開発ツール（CLI、パッケージ管理、プログラミング言語、ランタイムなど）の"
+            "バージョンアップで、新機能が追加されたリリース。"
+            "深い分析や比較を含み、背景から理解する価値が高い記事。"
+        ),
         "5: 業界や技術の動向に大きな影響を与える、特に重要な発表や知見。",
     ],
 }
@@ -201,12 +207,33 @@ def _parse_importance(response: object) -> int | None:
     # 拒否されると {"type": "refusal"} が返る。score 以外は判定できなかったものとして扱う
     if not isinstance(answer, dict) or answer.get("type") != "score":
         return None
-    score = answer.get("score")
-    if isinstance(score, bool) or not isinstance(score, (int, float)):
+    index = _most_probable_index(answer.get("probabilities"))
+    if index is None:
+        score = answer.get("score")
+        if not _is_number(score):
+            return None
+        # round() は偶数丸めなので、x.5 は常に切り上げる
+        index = int(score + 0.5)
+    return min(max(index + 1, 1), IMPORTANCE_LEVELS)
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _most_probable_index(probabilities: object) -> int | None:
+    """probabilities（criteria の添字 → 確率）から、最も確率の高い添字を返す。使えない形式なら None。"""
+    if not isinstance(probabilities, dict):
         return None
-    # round() は偶数丸めなので、x.5 は常に切り上げる
-    level = int(score + 0.5) + 1
-    return min(max(level, 1), IMPORTANCE_LEVELS)
+    candidates = [
+        (probability, int(key))
+        for key, probability in probabilities.items()
+        if isinstance(key, str) and key.isdigit() and _is_number(probability)
+    ]
+    if not candidates:
+        return None
+    # 同じ確率なら低い段階を選ぶ
+    return max(candidates, key=lambda pair: (pair[0], -pair[1]))[1]
 
 
 @observe(name="importance_judge", capture_input=False)

@@ -104,6 +104,30 @@ class TestJudgeImportance:
 
         assert client.post.await_args.kwargs["body"]["state"]["content"] == "x" * 8000
 
+    async def test_uses_most_probable_level(self):
+        # 期待値（score）は 2.1 で四捨五入すると 3 だが、最も確率が高いのは添字 3（重要度 4）
+        answer = {
+            "type": "score",
+            "score": 2.1,
+            "probabilities": {"0": 0.17, "1": 0.05, "2": 0.30, "3": 0.48, "4": 0.0},
+        }
+        client = make_client(decision={"answers": {"importance": answer}})
+
+        assert await judge_importance(client, "Title", "Content") == 4
+
+    async def test_tie_picks_lower_level(self):
+        answer = {"type": "score", "score": 1.5, "probabilities": {"1": 0.5, "2": 0.5}}
+        client = make_client(decision={"answers": {"importance": answer}})
+
+        assert await judge_importance(client, "Title", "Content") == 2
+
+    @pytest.mark.parametrize("probabilities", [None, {}, {"x": 0.9}, {"1": "0.9"}, {"1": True}])
+    async def test_falls_back_to_score_without_usable_probabilities(self, probabilities):
+        answer = {"type": "score", "score": 3.0, "probabilities": probabilities}
+        client = make_client(decision={"answers": {"importance": answer}})
+
+        assert await judge_importance(client, "Title", "Content") == 4
+
     @pytest.mark.parametrize(
         ("score", "expected"),
         [(0, 1), (0.49, 1), (0.5, 2), (1.5, 3), (2.5, 4), (3.49, 4), (4, 5), (-1, 1), (9, 5)],
