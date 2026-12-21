@@ -26,7 +26,9 @@ mise run feed_check -- --summarize
 mise run feed_check -- --summarize --limit 1
 ```
 
-`feed_check` は設定のみを表示します。`--fetch` を付けると実際にフィードを取得して
+`feed_check` は設定のみを表示します。最初に、要約に使うモデル（`READER_MODEL`）が
+OpenRouter に存在し、構造化出力に対応しているかも確認して表示します。
+`--fetch` を付けると実際にフィードを取得して
 件数を確認し、`--summarize` では要約まで行って標準出力に流します。
 `--summarize` に `--limit N` を付けると、全フィードを通して要約を `N` 件で止めます。
 いずれもファイルや取得位置は更新しません。
