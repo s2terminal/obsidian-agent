@@ -11,6 +11,7 @@ mise run run_reader
 mise run feed_check
 mise run feed_check -- --fetch
 mise run feed_check -- --summarize
+mise run feed_check -- --summarize --limit 1
 ```
 
 Podman Composeを使う場合:
@@ -95,6 +96,7 @@ feeds:
 | `reader check` | 設定と取得位置・未処理件数を表示（取得なし） |
 | `reader check --fetch` | 実際にフィードを取得して、取得件数・新着件数・要約対象の目安を表示 |
 | `reader check --summarize` | 取得した記事の要約まで行い標準出力へ流す |
+| `reader check --summarize --limit N` | 要約を全フィード合計で `N` 件までに絞る |
 
 ## 処理フロー
 

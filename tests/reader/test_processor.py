@@ -155,6 +155,22 @@ class TestProcessFeed:
     @pytest.mark.asyncio
     @patch("reader.main.summarize", new_callable=AsyncMock)
     @patch("reader.sources.rss.feedparser.parse")
+    async def test_limit_caps_max_articles(self, mock_parse, mock_summarize):
+        entries = [self._make_entry(f"e{i}", f"Article {i}") for i in range(10)]
+        mock_parse.return_value = self._make_feed_result(entries)
+        mock_summarize.return_value = "- 要約"
+
+        from reader.main import process_feed
+        articles, _ = await process_feed(
+            MagicMock(), {"url": "https://example.com/feed", "max_articles": 5}, limit=1
+        )
+
+        assert len(articles) == 1
+        assert mock_summarize.call_count == 1
+
+    @pytest.mark.asyncio
+    @patch("reader.main.summarize", new_callable=AsyncMock)
+    @patch("reader.sources.rss.feedparser.parse")
     async def test_summarize_error_sets_pending(self, mock_parse, mock_summarize):
         mock_parse.return_value = self._make_feed_result([
             self._make_entry("e1", "Fail Article"),

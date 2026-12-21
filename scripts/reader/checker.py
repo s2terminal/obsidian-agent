@@ -59,11 +59,12 @@ def _print_fetch(feed: dict) -> None:
     print(f"    summarize    : 最大{min(new_count + retry_count, limit)}件（上限 {limit}件・目安）")
 
 
-def check(*, fetch: bool = False, summarize: bool = False) -> None:
+def check(*, fetch: bool = False, summarize: bool = False, limit: int | None = None) -> None:
     """ソース設定と取得位置・未処理件数を表示する。
 
     fetch: 実際にフィードを取得して、取得件数と要約対象の目安を表示する。
     summarize: 取得に加えて要約まで行い、標準出力へ流す（ファイルや状態は更新しない）。
+    limit: summarize 時に要約する記事の合計の上限。None なら各フィードの上限まで要約する。
     """
     feeds_data = load_feeds()
     feeds = feeds_data.get("feeds", [])
@@ -94,4 +95,4 @@ def check(*, fetch: bool = False, summarize: bool = False) -> None:
     if summarize:
         from reader.main import run as run_reader_main
         print("\n要約ドライラン:")
-        run_reader_main(summarize_only=True)
+        run_reader_main(summarize_only=True, limit=limit)

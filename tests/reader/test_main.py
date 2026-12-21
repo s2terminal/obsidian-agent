@@ -205,3 +205,25 @@ async def test_real_storage_updates_only_successful_feed(tmp_path, monkeypatch, 
 def isolated_lock_directory(tmp_path, monkeypatch):
     monkeypatch.setenv("OBSIDIAN_ROOT", str(tmp_path.parent))
     monkeypatch.setenv("OBSIDIAN_AGENT_DIR", tmp_path.name)
+
+
+async def test_limit_stops_processing_remaining_feeds(monkeypatch, capsys):
+    feeds_data = {"feeds": [{"url": "https://example.com/a"}, {"url": "https://example.com/b"}]}
+    article = {"title": "記事", "link": "https://example.com/1", "summary": "- 要約",
+               "published": "2026/03/30", "feed_title": "Feed", "feed_link": "https://example.com/a"}
+    process_feed = AsyncMock(return_value=([article], []))
+    monkeypatch.setattr(main_module, "load_feeds", lambda: feeds_data)
+    monkeypatch.setattr(main_module, "create_client", MagicMock())
+    monkeypatch.setattr(main_module, "process_feed", process_feed)
+    monkeypatch.setattr(main_module, "notify_slack", MagicMock())
+
+    await main_module.main(summarize_only=True, limit=1)
+
+    process_feed.assert_awaited_once()
+    assert process_feed.await_args.kwargs["limit"] == 1
+
+
+async def test_limit_is_rejected_outside_summarize_only(monkeypatch):
+    monkeypatch.setattr(main_module, "load_feeds", MagicMock(side_effect=AssertionError("読み込んではいけない")))
+    with pytest.raises(ValueError):
+        await main_module._main(summarize_only=False, limit=1)

@@ -74,6 +74,16 @@ async def test_backlog_limit_and_retry_without_api_item(storage):
     assert {a['_raindrop_id'] for a in articles} == {'6', '7'}
 
 
+async def test_limit_caps_backlog(storage):
+    save_state(storage, {'feeds': {}, 'raindrop': {URL: {
+        'last_fetched': BASE.isoformat(), 'boundary_ids': [], 'items': {}}}})
+    summarize = AsyncMock(return_value='要約')
+    articles, _ = await process_raindrop(None, source(), summarize=summarize,
+        transport=transport([item(i, 1) for i in range(1, 8)]), limit=2)
+    assert len(articles) == 2
+    assert summarize.await_count == 2
+
+
 async def test_summary_failure_keeps_cursor_and_retries(storage):
     summarize = AsyncMock(side_effect=RuntimeError('secret'))
     articles, errors = await process_raindrop(None, source(), summarize=summarize, transport=transport([item(1)]))

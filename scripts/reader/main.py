@@ -25,7 +25,7 @@ from reader.raindrop_processor import process_raindrop, mark_output_done
 
 
 async def process_feed(
-    client, feed_info: dict, *, summarize_only: bool = False
+    client, feed_info: dict, *, summarize_only: bool = False, limit: int | None = None
 ) -> tuple[list[dict], list[str]]:
     url = feed_info["url"]
     print(f"フィード取得中: {url}")
@@ -56,6 +56,8 @@ async def process_feed(
     # last_fetched が未設定（新規追加）の場合は最新1件のみ処理する
     default_max = MAX_ARTICLES_NEW if last_fetched is None else MAX_ARTICLES
     max_articles = feed_info.get("max_articles", default_max)
+    if limit is not None:
+        max_articles = min(max_articles, limit)
 
     for entry in entries:
         eid = entry.id
@@ -117,7 +119,10 @@ async def process_feed(
     return articles, errors
 
 
-async def _main(*, summarize_only: bool = False):
+async def _main(*, summarize_only: bool = False, limit: int | None = None):
+    if limit is not None and not summarize_only:
+        # 通常実行で途中のフィードを飛ばすと取得位置の扱いが複雑になるため、要約のみモードに限る
+        raise ValueError("limit は要約のみモードでだけ指定できます")
     feeds_data = load_feeds()
     client = create_client()
 
@@ -127,11 +132,16 @@ async def _main(*, summarize_only: bool = False):
     active_feeds = [f for f in feeds_data["feeds"] if f.get("active") is not False]
     transport = UrllibJsonGetTransport()
     for feed_info in active_feeds:
+        # limit 指定時は、全フィードを通した記事数が limit に達したら残りのフィードを処理しない
+        remaining = None if limit is None else limit - len(all_articles)
+        if remaining is not None and remaining <= 0:
+            break
         if source_type(feed_info) == "raindrop":
             articles, errors = await process_raindrop(client, feed_info, summarize=summarize,
-                transport=transport, summarize_only=summarize_only)
+                transport=transport, summarize_only=summarize_only, limit=remaining)
         else:
-            articles, errors = await process_feed(client, feed_info, summarize_only=summarize_only)
+            articles, errors = await process_feed(client, feed_info, summarize_only=summarize_only,
+                limit=remaining)
             if articles:
                 updated_feeds.append(feed_info)
         all_articles.extend(articles)
@@ -188,11 +198,11 @@ async def _main(*, summarize_only: bool = False):
             notify_slack(f"{header}: 新規記事はありません{pending_section}{error_section}")
 
 
-async def main(*, summarize_only: bool = False):
+async def main(*, summarize_only: bool = False, limit: int | None = None):
     lock = nullcontext() if summarize_only else reader_lock(get_obsidian_agent_dir())
     with lock:
-        await _main(summarize_only=summarize_only)
+        await _main(summarize_only=summarize_only, limit=limit)
 
 
-def run(*, summarize_only: bool = False):
-    asyncio.run(main(summarize_only=summarize_only))
+def run(*, summarize_only: bool = False, limit: int | None = None):
+    asyncio.run(main(summarize_only=summarize_only, limit=limit))
