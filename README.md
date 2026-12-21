@@ -26,8 +26,9 @@ mise run feed_check -- --summarize
 mise run feed_check -- --summarize --limit 1
 ```
 
-`feed_check` は設定のみを表示します。最初に、要約に使うモデル（`READER_MODEL`）が
-OpenRouter に存在し、構造化出力に対応しているかも確認して表示します。
+`feed_check` は設定のみを表示します。最初に、要約文の生成に使うモデル（`READER_MODEL`）が
+OpenRouter に存在するかと、要約形式の判定に使うモデル（`READER_DECISION_MODEL`）が
+OpenRouter の Decisions 用モデルの一覧に存在するかも確認して表示します。
 `--fetch` を付けると実際にフィードを取得して
 件数を確認し、`--summarize` では要約まで行って標準出力に流します。
 `--summarize` に `--limit N` を付けると、全フィードを通して要約を `N` 件で止めます。
@@ -108,7 +109,7 @@ mise run test -- -m llm_eval -s
 評価テストは `OPENROUTER_API_KEY` を使って実際に要約を生成します。
 `tests/reader/summarizer_eval.test.json` の期待する要約と文字単位のROUGE-1で比べ、
 F値が `tests/reader/test_config.json` の `response_match_score` 以上なら合格です。
-`READER_MODEL` を変えて実行すると、モデルごとの要約を比べられます。
+`READER_MODEL` や `READER_DECISION_MODEL` を変えて実行すると、モデルごとの要約を比べられます。
 
 ## Raindrop の後で読む
 

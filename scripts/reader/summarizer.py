@@ -2,7 +2,12 @@ import os
 import json
 from typing import Any, Literal
 
-from reader.config import OPENROUTER_BASE_URL, get_openrouter_api_key, get_reader_model
+from reader.config import (
+    OPENROUTER_BASE_URL,
+    get_decision_model,
+    get_openrouter_api_key,
+    get_reader_model,
+)
 from reader.feed import IMPORTANCE_HIGH, IMPORTANCE_LOW, normalize_importance
 
 
@@ -47,46 +52,25 @@ _IMPORTANCE_FORCED_FORMAT: dict[str, SummaryFormat] = {
 
 MAX_CONTENT_CHARS = 8000
 
-SELECTOR_INSTRUCTION = (
-    "あなたは記事要約形式の判定アシスタントです。"
-    "与えられた記事を読み、一文形式か箇条書き形式のどちらで要約すべきかだけを判断してください。\n"
-    "\n"
-    "【single_sentence】を選ぶ条件:\n"
-    "・人事発表、イベント告知、価格改定など、分析や解説を含まない簡単な事実報道\n"
-    "・要点がほぼ1つで、短いニュースとして伝えれば十分な記事\n"
-    "\n"
-    "【bullet_list】を選ぶ条件:\n"
-    "・新しいコンセプト、技術、知見を解説する記事\n"
-    "・重要なソフトウェアリリースや製品発表で、新機能や背景説明がある記事\n"
-    "・分析、考察、比較、意見を含む記事\n"
-    "・論点や要点が複数ある記事\n"
-    "\n"
-    "`single_sentence` または `bullet_list` のどちらか一方を出力してください。"
-)
-
-# 形式判定の構造化出力スキーマ（OpenAI 互換の json_schema 形式）
-SUMMARY_FORMAT_RESPONSE_FORMAT: dict[str, Any] = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "summary_format_selection",
-        "strict": True,
-        "schema": {
-            "type": "object",
-            "properties": {
-                "summary_format": {
-                    "type": "string",
-                    "enum": ["single_sentence", "bullet_list"],
-                    "description": "要約形式。single_sentence か bullet_list のどちらか。",
-                }
-            },
-            "required": ["summary_format"],
-            "additionalProperties": False,
-        },
+# 要約形式の判定は OpenRouter の Decisions API（POST /decisions）で行う。
+# 自由記述ではなく、criteria のキーのどれか一つが choice として返る。
+SUMMARY_FORMAT_QUESTION_KEY = "summary_format"
+SUMMARY_FORMAT_QUESTION: dict[str, Any] = {
+    "type": "choice",
+    "instructions": "与えられた記事を、一文形式と箇条書き形式のどちらで要約すべきかを判定してください。",
+    "criteria": {
+        "single_sentence": (
+            "人事発表、イベント告知、価格改定など、分析や解説を含まない簡単な事実報道。"
+            "要点がほぼ1つで、短いニュースとして伝えれば十分な記事。"
+        ),
+        "bullet_list": (
+            "新しいコンセプト、技術、知見を解説する記事。"
+            "重要なソフトウェアリリースや製品発表で、新機能や背景説明がある記事。"
+            "分析、考察、比較、意見を含む記事。"
+            "論点や要点が複数ある記事。"
+        ),
     },
 }
-
-# 構造化出力（response_format）に対応するプロバイダーにだけルーティングさせる
-_REQUIRE_PARAMETERS_BODY: dict[str, Any] = {"provider": {"require_parameters": True}}
 
 
 def create_client() -> AsyncOpenAI:
@@ -190,17 +174,39 @@ async def _complete(client: AsyncOpenAI, *, system: str, user: str, name: str, *
     return response.choices[0].message.content or ""
 
 
-async def select_summary_format(client: AsyncOpenAI, message: str) -> SummaryFormat | None:
-    """記事が一文要約向きか箇条書き要約向きかを LLM で判定する。判定不能なら None。"""
-    text = await _complete(
-        client,
-        system=SELECTOR_INSTRUCTION,
-        user=message,
-        name="summary_format_selector",
-        response_format=SUMMARY_FORMAT_RESPONSE_FORMAT,
-        extra_body=_REQUIRE_PARAMETERS_BODY,
+def build_decision_request(title: str, content: str) -> dict[str, Any]:
+    """要約形式を判定する Decisions API のリクエストボディを作る。"""
+    return {
+        "model": get_decision_model(),
+        "state": {"title": title, "content": content[:MAX_CONTENT_CHARS]},
+        "questions": {SUMMARY_FORMAT_QUESTION_KEY: SUMMARY_FORMAT_QUESTION},
+    }
+
+
+def _parse_decision_response(response: object) -> SummaryFormat | None:
+    """Decisions API のレスポンスから要約形式を取り出す。拒否や想定外の形式なら None。"""
+    if not isinstance(response, dict):
+        return None
+    answers = response.get("answers")
+    if not isinstance(answers, dict):
+        return None
+    answer = answers.get(SUMMARY_FORMAT_QUESTION_KEY)
+    # 拒否されると {"type": "refusal"} が返る。choice 以外は判定できなかったものとして扱う
+    if not isinstance(answer, dict) or answer.get("type") != "choice":
+        return None
+    return _normalize_summary_format(answer.get("choice"))
+
+
+@observe(name="summary_format_selector", capture_input=False)
+async def select_summary_format(client: AsyncOpenAI, title: str, content: str) -> SummaryFormat | None:
+    """記事が一文要約向きか箇条書き要約向きかを Decisions API で判定する。判定不能なら None。"""
+    # Decisions API は OpenAI SDK に専用メソッドがないため、汎用の post で呼ぶ（認証・リトライは SDK が行う）
+    response = await client.post(
+        "/decisions",
+        cast_to=object,
+        body=build_decision_request(title, content),
     )
-    return _normalize_summary_format(text)
+    return _parse_decision_response(response)
 
 
 @observe(name="summarize", capture_input=False, capture_output=False)
@@ -216,7 +222,7 @@ async def summarize(
     # 重要度で要約形式が強制される場合は、判定LLMを呼ばない
     summary_format = forced_summary_format(importance)
     if summary_format is None:
-        summary_format = await select_summary_format(client, message)
+        summary_format = await select_summary_format(client, title, content)
     result = await _complete(
         client,
         system=_summary_writer_instruction(summary_format, content_kind),

@@ -6,32 +6,36 @@ import pytest
 
 from reader import model_check
 from reader.checker import check
-from reader.model_check import check_reader_model, describe_model_source, evaluate_model
+from reader.model_check import (
+    check_decision_model,
+    check_reader_model,
+    describe_decision_model_source,
+    describe_model_source,
+    evaluate_decision_model,
+    evaluate_model,
+)
 
 MODELS = {
-    "google/gemini-3.8-flash": {"id": "google/gemini-3.8-flash", "supported_parameters": ["structured_outputs"]},
-    "google/gemini-omni-1.2-flash": {"id": "google/gemini-omni-1.2-flash", "supported_parameters": ["tools"]},
+    "google/gemini-3.8-flash": {"id": "google/gemini-3.8-flash"},
+    "google/gemini-omni-1.2-flash": {"id": "google/gemini-omni-1.2-flash"},
+}
+DECISION_MODELS = {
+    "google/gemini-decision-2": {"id": "google/gemini-decision-2"},
 }
 
 
 class TestEvaluateModel:
-    def test_ok_when_model_supports_structured_outputs(self):
+    def test_ok_when_model_exists(self):
         result = evaluate_model("google/gemini-3.8-flash", MODELS)
 
         assert result.ok is True
-        assert result.message.startswith("OK")
+        assert result.message == "OK：OpenRouter に存在"
 
     def test_ng_when_model_does_not_exist(self):
         result = evaluate_model("gemini-3.8-flash", MODELS)
 
         assert result.ok is False
         assert "存在しない" in result.message
-
-    def test_ng_when_structured_outputs_unsupported(self):
-        result = evaluate_model("google/gemini-omni-1.2-flash", MODELS)
-
-        assert result.ok is False
-        assert "構造化出力に対応していない" in result.message
 
     def test_variant_is_checked_with_base_model(self):
         result = evaluate_model("google/gemini-3.8-flash:nitro", MODELS)
@@ -43,14 +47,29 @@ class TestEvaluateModel:
         assert evaluate_model("google/unknown:nitro", MODELS).ok is False
 
 
+class TestEvaluateDecisionModel:
+    def test_ok_when_in_decision_models(self):
+        result = evaluate_decision_model("google/gemini-decision-2", DECISION_MODELS)
+
+        assert result.ok is True
+        assert result.message == "OK：Decisions モデルとして存在"
+
+    def test_ng_when_not_decision_model(self):
+        # 通常のチャットモデルは Decisions API では使えない
+        result = evaluate_decision_model("google/gemini-3.8-flash", DECISION_MODELS)
+
+        assert result.ok is False
+        assert "Decisions モデルにありません" in result.message
+
+
 class TestCheckReaderModel:
     def test_uses_reader_model_env(self, monkeypatch):
-        monkeypatch.setenv("READER_MODEL", "google/gemini-omni-1.2-flash")
-        monkeypatch.setattr(model_check, "fetch_openrouter_models", lambda: MODELS)
+        monkeypatch.setenv("READER_MODEL", "google/unknown")
+        monkeypatch.setattr(model_check, "fetch_openrouter_models", lambda output_modalities=None: MODELS)
 
         result = check_reader_model()
 
-        assert result.model == "google/gemini-omni-1.2-flash"
+        assert result.model == "google/unknown"
         assert result.ok is False
 
     def test_fetch_failure_is_reported_without_raising(self, monkeypatch):
@@ -62,6 +81,33 @@ class TestCheckReaderModel:
         assert result.model == "google/gemini-3.8-flash"
         assert result.ok is None
         assert result.message == "確認できませんでした（TimeoutError）"
+
+
+class TestCheckDecisionModel:
+    def test_fetches_decision_models(self, monkeypatch):
+        monkeypatch.delenv("READER_DECISION_MODEL", raising=False)
+        fetch = MagicMock(return_value=DECISION_MODELS)
+        monkeypatch.setattr(model_check, "fetch_openrouter_models", fetch)
+
+        result = check_decision_model()
+
+        assert result.model == "google/gemini-decision-2"
+        assert result.ok is True
+        fetch.assert_called_once_with("decisions")
+
+    def test_uses_decision_model_env(self, monkeypatch):
+        monkeypatch.setenv("READER_DECISION_MODEL", "google/gemini-3.8-flash")
+        monkeypatch.setattr(model_check, "fetch_openrouter_models", lambda output_modalities=None: DECISION_MODELS)
+
+        result = check_decision_model()
+
+        assert result.model == "google/gemini-3.8-flash"
+        assert result.ok is False
+
+    def test_fetch_failure_is_reported_without_raising(self, monkeypatch):
+        monkeypatch.setattr(model_check, "fetch_openrouter_models", MagicMock(side_effect=TimeoutError()))
+
+        assert check_decision_model().ok is None
 
 
 class TestDescribeModelSource:
@@ -76,6 +122,12 @@ class TestDescribeModelSource:
         else:
             monkeypatch.setenv("READER_MODEL", value)
         assert describe_model_source() == "READER_MODEL 未設定のため既定値"
+
+    def test_decision_model_source(self, monkeypatch):
+        monkeypatch.delenv("READER_DECISION_MODEL", raising=False)
+        assert describe_decision_model_source() == "READER_DECISION_MODEL 未設定のため既定値"
+        monkeypatch.setenv("READER_DECISION_MODEL", "google/gemini-decision-1")
+        assert describe_decision_model_source() == "READER_DECISION_MODEL"
 
 
 class TestFetchOpenrouterModels:
@@ -94,6 +146,19 @@ class TestFetchOpenrouterModels:
         assert model_check.fetch_openrouter_models() == {"a/b": {"id": "a/b", "supported_parameters": []}}
         assert captured["url"] == "https://openrouter.ai/api/v1/models"
 
+    def test_passes_output_modalities(self, monkeypatch):
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["url"] = request.full_url
+            return io.BytesIO(b'{"data": []}')
+
+        monkeypatch.undo()
+        monkeypatch.setattr(model_check.urllib.request, "urlopen", fake_urlopen)
+
+        assert model_check.fetch_openrouter_models("decisions") == {}
+        assert captured["url"] == "https://openrouter.ai/api/v1/models?output_modalities=decisions"
+
     def test_rejects_unexpected_shape(self, monkeypatch):
         # conftest の差し替えを外し、本物の関数を呼ぶ
         monkeypatch.undo()
@@ -105,6 +170,7 @@ class TestFetchOpenrouterModels:
 
 def test_check_prints_model_before_feeds(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("READER_MODEL", raising=False)
+    monkeypatch.delenv("READER_DECISION_MODEL", raising=False)
     monkeypatch.setenv("OBSIDIAN_ROOT", str(tmp_path))
     monkeypatch.setenv("OBSIDIAN_AGENT_DIR", ".")
     tmp_path.joinpath("feed.md").write_text("```yaml\nfeeds: []\n```", encoding="utf-8")
@@ -113,5 +179,7 @@ def test_check_prints_model_before_feeds(tmp_path, monkeypatch, capsys):
 
     output = capsys.readouterr().out
     assert output.startswith("モデル: google/gemini-3.8-flash（READER_MODEL 未設定のため既定値）\n")
-    assert "    確認         : OK：構造化出力に対応\n" in output
-    assert output.index("確認") < output.index("フィード数: 0")
+    assert "    確認         : OK：OpenRouter に存在\n" in output
+    assert "判定モデル: google/gemini-decision-2（READER_DECISION_MODEL 未設定のため既定値）\n" in output
+    assert "    確認         : OK：Decisions モデルとして存在\n" in output
+    assert output.index("判定モデル") < output.index("フィード数: 0")

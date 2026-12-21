@@ -65,6 +65,9 @@ def _print_model() -> None:
     result = model_check.check_reader_model()
     print(f"モデル: {result.model}（{model_check.describe_model_source()}）")
     print(f"    確認         : {result.message}")
+    decision = model_check.check_decision_model()
+    print(f"判定モデル: {decision.model}（{model_check.describe_decision_model_source()}）")
+    print(f"    確認         : {decision.message}")
 
 
 def check(*, fetch: bool = False, summarize: bool = False, limit: int | None = None) -> None:

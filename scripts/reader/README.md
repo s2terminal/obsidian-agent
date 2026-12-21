@@ -26,8 +26,9 @@ podman compose run --rm app python main.py reader check --summarize
 
 - mise、またはPodmanとPodman Compose
 - `.env`に `OPENROUTER_API_KEY` とホスト側の必要なパスを設定
-- 要約に使うモデルは `READER_MODEL` で変更できる（OpenRouter のモデル slug。未設定なら `google/gemini-3.8-flash`）
-- `READER_MODEL` を変えたら `mise run feed_check` で確認する。モデルが OpenRouter に存在するかと、構造化出力に対応しているかを表示する
+- 要約文の生成に使うモデルは `READER_MODEL` で変更できる（OpenRouter のモデル slug）
+- 要約形式（一文か箇条書きか）の判定には、OpenRouter の Decisions API（`POST /api/v1/decisions`）を使う。判定に使うモデルは `READER_DECISION_MODEL` で変更できる。指定できるのは Decisions 用のモデルだけで、通常のチャットモデルは指定できない
+- `READER_MODEL` や `READER_DECISION_MODEL` を変えたら `mise run feed_check` で確認する。`READER_MODEL` は OpenRouter に存在するかを、`READER_DECISION_MODEL` は Decisions 用のモデル一覧に存在するかを表示する
 
 ## ファイル構成
 
