@@ -48,7 +48,7 @@ async def test_preview_rss_cache_is_unchanged(tmp_path, monkeypatch):
 
 
 def test_excerpt_instruction_does_not_invent_missing_details():
-    text = _summary_writer_instruction(SimpleNamespace(state={'content_kind': 'excerpt', 'summary_format': 'bullet_list'}))
+    text = _summary_writer_instruction('bullet_list', 'excerpt')
     assert '情報を補わない' in text
     assert '5W1Hをできるだけ明確に' not in text
 

@@ -1,8 +1,7 @@
+import os
 from pathlib import Path
 
 from common.config import (
-    DEFAULT_MODEL,
-    Models,
     get_ai_generated_dir,
     get_obsidian_root,
     get_slack_webhook_url,
@@ -12,14 +11,14 @@ from common.config import (
 
 __all__ = [
     "DEFAULT_MODEL",
-    "Models",
+    "OPENROUTER_BASE_URL",
+    "get_reader_model",
+    "get_openrouter_api_key",
     "get_slack_webhook_url",
     "get_timezone",
     "safe_getenv",
     "SCRIPT_DIR",
     "CACHE_DIR",
-    "APP_NAME",
-    "USER_ID",
     "MAX_ARTICLES",
     "MAX_ARTICLES_NEW",
     "get_obsidian_agent_dir",
@@ -30,10 +29,23 @@ __all__ = [
 SCRIPT_DIR = Path(__file__).parent
 CACHE_DIR = SCRIPT_DIR / ".cache"
 
-APP_NAME = "rss_reader"
-USER_ID = "default_user"
+# OpenRouter のモデル slug。READER_MODEL 環境変数で上書きできる
+DEFAULT_MODEL = "google/gemini-3.8-flash"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 MAX_ARTICLES = 5  # フィードごとに要約する最大記事数
 MAX_ARTICLES_NEW = 1  # last_fetched 未設定（新規追加）フィードに適用する最大記事数
+
+
+def get_reader_model() -> str:
+    """要約に使う OpenRouter のモデル slug を返す。未設定・空なら DEFAULT_MODEL。"""
+    return os.getenv("READER_MODEL", "").strip() or DEFAULT_MODEL
+
+
+def get_openrouter_api_key() -> str:
+    key = safe_getenv("OPENROUTER_API_KEY").strip()
+    if not key:
+        raise ValueError("OPENROUTER_API_KEYが空です")
+    return key
 
 
 def get_obsidian_agent_dir() -> Path:

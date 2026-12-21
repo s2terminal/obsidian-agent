@@ -43,10 +43,20 @@ def reader_check(
             help="取得した記事の要約まで行い標準出力に流します。last_fetched と要約ファイルは更新しません",
         ),
     ] = False,
+    limit: Annotated[
+        int | None,
+        typer.Option(
+            "--limit",
+            min=1,
+            help="--summarize で要約する記事の合計の上限。全フィードを通して数えます",
+        ),
+    ] = None,
 ) -> None:
     """ソース設定と取得位置・未処理件数を表示します。"""
+    if limit is not None and not summarize:
+        raise typer.BadParameter("--limit は --summarize と一緒に指定してください", param_hint="--limit")
     from reader.checker import check
-    check(fetch=fetch, summarize=summarize)
+    check(fetch=fetch, summarize=summarize, limit=limit)
 
 
 @research_app.callback(invoke_without_command=True)

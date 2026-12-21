@@ -33,7 +33,7 @@ def _persist(url, state):
     save_state(directory, data)
 
 
-async def process_raindrop(runner, feed, *, summarize, transport, summarize_only=False):
+async def process_raindrop(client, feed, *, summarize, transport, summarize_only=False, limit=None):
     url = feed["url"]
     state = deepcopy(feed.get("_state") or {"items": {}, "boundary_ids": []})
     cursor = cursor_from_state(state)
@@ -69,15 +69,17 @@ async def process_raindrop(runner, feed, *, summarize, transport, summarize_only
     candidates = [(eid, item) for eid, item in state["items"].items()
                   if isinstance(item, dict) and item.get("status") != "done"]
     candidates.sort(key=lambda pair: (_time(pair[1].get("last_attempted_at")), _time(pair[1].get("saved_at")), pair[0]))
-    limit = MAX_ARTICLES_NEW if cursor is None else feed.get("max_articles", MAX_ARTICLES)
+    max_articles = MAX_ARTICLES_NEW if cursor is None else feed.get("max_articles", MAX_ARTICLES)
+    if limit is not None:
+        max_articles = min(max_articles, limit)
     articles = []
-    for eid, item in candidates[:limit]:
+    for eid, item in candidates[:max_articles]:
         item["last_attempted_at"] = datetime.now(timezone.utc).isoformat()
         title = item.get("title") or item.get("link") or ""
         if item.get("status", "pending") == "pending":
             try:
                 if _has_excerpt(item):
-                    item["summary"] = await summarize(runner, title, item["content"],
+                    item["summary"] = await summarize(client, title, item["content"],
                         importance=feed_importance(feed), content_kind="excerpt")
                     if not item["summary"] or not item["summary"].strip():
                         raise ValueError("要約が空です")

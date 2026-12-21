@@ -8,17 +8,15 @@ dependencies = [
     # eMudhra中間CA鍵漏えい(2026-10)対応: 該当CAを除外したCAバンドルを必須にする
     "certifi>=2026.10.19",
     "feedparser>=6.0.12",
-    "google-cloud-aiplatform[adk,agent-engines]>=1.112",
     "google-genai>=2.0.0",
     "langfuse>=4.0.6",
+    "openai>=3.68.0",
     "pyyaml>=6.0",
     "typer>=0.24.1",
 ]
 
 [dependency-groups]
 dev = [
-    "google-adk[eval]>=2.0.0",
-    "pandas>=3.0.2",
     "pytest>=8.0",
     "pytest-asyncio>=0.26",
     "rouge-score>=0.1.2",

@@ -17,6 +17,8 @@ def storage(tmp_path, monkeypatch):
     monkeypatch.setenv('OBSIDIAN_AGENT_DIR', 'settings')
     monkeypatch.setenv('RAINDROP_ACCESS_TOKEN', 'secret')
     monkeypatch.setenv('TIMEZONE', 'Asia/Tokyo')
+    # main() は OpenRouter クライアントを作るが、要約は各テストで差し替えるので本物は不要
+    monkeypatch.setattr(main_module, 'create_client', Mock())
     directory = tmp_path / 'settings'
     directory.mkdir()
     (directory / 'feed.md').write_text('```yaml\nfeeds:\n- url: ' + URL + '\n  importance: low\n```')
@@ -70,6 +72,16 @@ async def test_backlog_limit_and_retry_without_api_item(storage):
     articles, errors = await process_raindrop(None, source(), summarize=summarize, transport=failed_api)
     assert len(articles) == 2 and errors
     assert {a['_raindrop_id'] for a in articles} == {'6', '7'}
+
+
+async def test_limit_caps_backlog(storage):
+    save_state(storage, {'feeds': {}, 'raindrop': {URL: {
+        'last_fetched': BASE.isoformat(), 'boundary_ids': [], 'items': {}}}})
+    summarize = AsyncMock(return_value='要約')
+    articles, _ = await process_raindrop(None, source(), summarize=summarize,
+        transport=transport([item(i, 1) for i in range(1, 8)]), limit=2)
+    assert len(articles) == 2
+    assert summarize.await_count == 2
 
 
 async def test_summary_failure_keeps_cursor_and_retries(storage):

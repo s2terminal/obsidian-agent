@@ -1,6 +1,6 @@
 # Reader & Summarizer
 
-RSS / Markdown / Raindrop から最新記事を取得し、Google ADK (Gemini) で日本語要約を生成するスクリプト。
+RSS / Markdown / Raindrop から最新記事を取得し、OpenRouter 経由の LLM で日本語要約を生成するスクリプト。
 
 ## 実行方法
 
@@ -11,6 +11,7 @@ mise run run_reader
 mise run feed_check
 mise run feed_check -- --fetch
 mise run feed_check -- --summarize
+mise run feed_check -- --summarize --limit 1
 ```
 
 Podman Composeを使う場合:
@@ -24,7 +25,8 @@ podman compose run --rm app python main.py reader check --summarize
 ### 前提条件
 
 - mise、またはPodmanとPodman Compose
-- `.env`にGemini API Keyとホスト側の必要なパスを設定
+- `.env`に `OPENROUTER_API_KEY` とホスト側の必要なパスを設定
+- 要約に使うモデルは `READER_MODEL` で変更できる（OpenRouter のモデル slug。未設定なら `google/gemini-3.8-flash`）
 
 ## ファイル構成
 
@@ -94,12 +96,13 @@ feeds:
 | `reader check` | 設定と取得位置・未処理件数を表示（取得なし） |
 | `reader check --fetch` | 実際にフィードを取得して、取得件数・新着件数・要約対象の目安を表示 |
 | `reader check --summarize` | 取得した記事の要約まで行い標準出力へ流す |
+| `reader check --summarize --limit N` | 要約を全フィード合計で `N` 件までに絞る |
 
 ## 処理フロー
 
 1. `feed.md` の設定と `status.yaml` の取得時刻を読み、フィードを取得
 2. キャッシュと照合し、未処理の記事を特定
-3. Google ADK (Gemini) で記事を日本語の箇条書きに要約
+3. OpenRouter 経由の LLM で要約形式（一文か箇条書きか）を判定し、日本語で要約
 4. `ai-generated/feed/yyyy/mm-dd.md` に結果を書き出し
 5. RSS / Markdown は書き出し成功後に `last_fetched` を更新。Raindrop は取得位置と記事を要約前に保存し、出力後に完了状態を保存
 

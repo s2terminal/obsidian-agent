@@ -95,7 +95,7 @@ def test_check_summarize_runs_reader_in_summarize_only_mode(rss_feed, monkeypatc
     monkeypatch.setattr('reader.main.run', run)
     monkeypatch.setattr('reader.sources.rss.fetch', Mock(side_effect=AssertionError('二重取得してはいけない')))
     check(fetch=True, summarize=True)
-    run.assert_called_once_with(summarize_only=True)
+    run.assert_called_once_with(summarize_only=True, limit=None)
     assert '要約ドライラン' in capsys.readouterr().out
 
 
@@ -109,3 +109,16 @@ def test_cli_check_options_replace_summarize_only():
     assert '--fetch' in plain and '--summarize' in plain
     removed = runner.invoke(main.app, ['reader', '--summarize-only'])
     assert removed.exit_code != 0
+
+
+def test_cli_limit_requires_summarize(monkeypatch):
+    import main
+    check = Mock()
+    monkeypatch.setattr('reader.checker.check', check)
+    runner = CliRunner()
+    assert runner.invoke(main.app, ['reader', 'check', '--limit', '1']).exit_code != 0
+    assert runner.invoke(main.app, ['reader', 'check', '--summarize', '--limit', '0']).exit_code != 0
+    check.assert_not_called()
+    result = runner.invoke(main.app, ['reader', 'check', '--summarize', '--limit', '1'])
+    assert result.exit_code == 0
+    check.assert_called_once_with(fetch=False, summarize=True, limit=1)
