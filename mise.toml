@@ -16,10 +16,6 @@ run = "uv run python main.py reader"
 description = "RSSリーダー: フィード設定を確認（-- --fetch で取得確認、-- --summarize で要約まで、--limit N で要約件数を制限）"
 run = "uv run python main.py reader check"
 
-[tasks.run_research]
-description = "リサーチ: 実行（クエリは -- で渡す）"
-run = "uv run python main.py research"
-
 [tasks.test]
 description = "テストを実行"
 run = "uv run pytest tests/"
