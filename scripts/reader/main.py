@@ -1,7 +1,7 @@
 """
 Reader & Summarizer
 
-フィードから最新記事を取得し、Google ADK (Gemini) で要約して出力する。
+フィードから最新記事を取得し、OpenRouter 経由の LLM で要約して出力する。
 """
 
 import asyncio
@@ -11,15 +11,13 @@ from contextlib import nullcontext
 
 from reader.sources import rss, markdown, source_type
 from reader.models import SourceFetchError
-from google.adk.apps import App
-from google.adk.runners import InMemoryRunner
 
 from common.obsidian import build_obsidian_open_url
 from reader.cache import load_cache, save_cache
-from reader.config import APP_NAME, MAX_ARTICLES, MAX_ARTICLES_NEW, get_feed_out_dir, get_obsidian_agent_dir
+from reader.config import MAX_ARTICLES, MAX_ARTICLES_NEW, get_feed_out_dir, get_obsidian_agent_dir
 from reader.feed import feed_importance, load_feeds, parse_last_fetched, save_status
 from reader.notifier import notify_slack
-from reader.summarizer import describe_summary_error, summarize, summarizer_agent
+from reader.summarizer import create_client, describe_summary_error, summarize
 from reader.writer import render_news, write_news
 from reader.state import reader_lock
 from reader.sources.raindrop import UrllibJsonGetTransport
@@ -27,7 +25,7 @@ from reader.raindrop_processor import process_raindrop, mark_output_done
 
 
 async def process_feed(
-    runner: InMemoryRunner, feed_info: dict, *, summarize_only: bool = False
+    client, feed_info: dict, *, summarize_only: bool = False
 ) -> tuple[list[dict], list[str]]:
     url = feed_info["url"]
     print(f"フィード取得中: {url}")
@@ -87,7 +85,7 @@ async def process_feed(
             published = entry.display_date
 
         try:
-            summary = await summarize(runner, str(title), content, importance=importance)
+            summary = await summarize(client, str(title), content, importance=importance)
         except Exception as e:
             print(f"  要約失敗 タイトル: {title} エラー: {e}")
             failures.append(describe_summary_error(e))
@@ -121,8 +119,7 @@ async def process_feed(
 
 async def _main(*, summarize_only: bool = False):
     feeds_data = load_feeds()
-    app = App(name=APP_NAME, root_agent=summarizer_agent)
-    runner = InMemoryRunner(app=app)
+    client = create_client()
 
     all_articles: list[dict] = []
     all_errors: list[str] = []
@@ -131,10 +128,10 @@ async def _main(*, summarize_only: bool = False):
     transport = UrllibJsonGetTransport()
     for feed_info in active_feeds:
         if source_type(feed_info) == "raindrop":
-            articles, errors = await process_raindrop(runner, feed_info, summarize=summarize,
+            articles, errors = await process_raindrop(client, feed_info, summarize=summarize,
                 transport=transport, summarize_only=summarize_only)
         else:
-            articles, errors = await process_feed(runner, feed_info, summarize_only=summarize_only)
+            articles, errors = await process_feed(client, feed_info, summarize_only=summarize_only)
             if articles:
                 updated_feeds.append(feed_info)
         all_articles.extend(articles)

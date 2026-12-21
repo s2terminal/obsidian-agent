@@ -17,6 +17,8 @@ def storage(tmp_path, monkeypatch):
     monkeypatch.setenv('OBSIDIAN_AGENT_DIR', 'settings')
     monkeypatch.setenv('RAINDROP_ACCESS_TOKEN', 'secret')
     monkeypatch.setenv('TIMEZONE', 'Asia/Tokyo')
+    # main() は OpenRouter クライアントを作るが、要約は各テストで差し替えるので本物は不要
+    monkeypatch.setattr(main_module, 'create_client', Mock())
     directory = tmp_path / 'settings'
     directory.mkdir()
     (directory / 'feed.md').write_text('```yaml\nfeeds:\n- url: ' + URL + '\n  importance: low\n```')

@@ -33,7 +33,7 @@ def _persist(url, state):
     save_state(directory, data)
 
 
-async def process_raindrop(runner, feed, *, summarize, transport, summarize_only=False):
+async def process_raindrop(client, feed, *, summarize, transport, summarize_only=False):
     url = feed["url"]
     state = deepcopy(feed.get("_state") or {"items": {}, "boundary_ids": []})
     cursor = cursor_from_state(state)
@@ -77,7 +77,7 @@ async def process_raindrop(runner, feed, *, summarize, transport, summarize_only
         if item.get("status", "pending") == "pending":
             try:
                 if _has_excerpt(item):
-                    item["summary"] = await summarize(runner, title, item["content"],
+                    item["summary"] = await summarize(client, title, item["content"],
                         importance=feed_importance(feed), content_kind="excerpt")
                     if not item["summary"] or not item["summary"].strip():
                         raise ValueError("要約が空です")

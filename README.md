@@ -110,22 +110,13 @@ LLMを実際に呼び出す評価テスト（`llm_eval` マーカー）は通常
 明示的に実行するには以下のコマンドを使用してください。
 
 ```bash
-mise run test -- -m llm_eval
-mise x -- uv run adk eval \
-  scripts/reader \
-  tests/reader/summarizer_eval.test.json \
-  --print_detailed_results
+mise run test -- -m llm_eval -s
 ```
 
-### ADK
-
-https://adk.dev/tutorials/coding-with-ai/
-
-ADKについてはSkillかMCPかllms.txtが使える。
-
-```bash
-npx skills add google/adk-docs/skills
-```
+評価テストは `OPENROUTER_API_KEY` を使って実際に要約を生成します。
+`tests/reader/summarizer_eval.test.json` の期待する要約と文字単位のROUGE-1で比べ、
+F値が `tests/reader/test_config.json` の `response_match_score` 以上なら合格です。
+`READER_MODEL` を変えて実行すると、モデルごとの要約を比べられます。
 
 ## Raindrop の後で読む
 

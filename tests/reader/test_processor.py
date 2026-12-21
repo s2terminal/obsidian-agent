@@ -179,21 +179,24 @@ class TestProcessFeed:
     @patch("reader.main.summarize", new_callable=AsyncMock)
     @patch("reader.sources.rss.feedparser.parse")
     async def test_summarize_api_error_reports_code_and_status(self, mock_parse, mock_summarize):
-        from google.genai.errors import ClientError
+        import httpx2
+        from openai import APIStatusError
 
         mock_parse.return_value = self._make_feed_result([
             self._make_entry("e1", "Article 1"),
             self._make_entry("e2", "Article 2"),
         ])
-        mock_summarize.side_effect = ClientError(
-            402, {"error": {"code": 402, "message": "credits depleted", "status": "RESOURCE_EXHAUSTED"}}
+        mock_summarize.side_effect = APIStatusError(
+            "credits depleted",
+            response=httpx2.Response(402, request=httpx2.Request("POST", "https://openrouter.ai/api/v1")),
+            body={"code": 402, "message": "credits depleted"},
         )
 
         from reader.main import process_feed
         articles, errors = await process_feed(MagicMock(), {"url": "https://example.com/feed"})
 
         assert articles == []
-        assert errors == ["要約に失敗しました（2件、ClientError 402 RESOURCE_EXHAUSTED）: https://example.com/feed"]
+        assert errors == ["要約に失敗しました（2件、APIStatusError 402）: https://example.com/feed"]
 
     @pytest.mark.asyncio
     @patch("reader.sources.rss.feedparser.parse")

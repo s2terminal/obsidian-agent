@@ -1,11 +1,6 @@
 import os
 from pathlib import Path
-from typing import Literal
 from zoneinfo import ZoneInfo
-
-Models = Literal["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash"]
-DEFAULT_MODEL = "gemini-3.8-flash"
-
 
 def safe_getenv(key: str) -> str:
     value = os.getenv(key)
