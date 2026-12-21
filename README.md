@@ -31,12 +31,6 @@ mise run feed_check -- --summarize --limit 1
 `--summarize` に `--limit N` を付けると、全フィードを通して要約を `N` 件で止めます。
 いずれもファイルや取得位置は更新しません。
 
-リサーチ機能のクエリは、`--`以降に指定します。
-
-```bash
-mise run run_research -- "調査したい内容"
-```
-
 ## Podman Composeを使う
 
 PodmanとPodman Composeをインストールし、開発用イメージをビルドします。
@@ -72,12 +66,6 @@ podman compose run --rm app python main.py reader
 podman compose run --rm app python main.py reader check
 podman compose run --rm app python main.py reader check --fetch
 podman compose run --rm app python main.py reader check --summarize
-```
-
-リサーチ機能のクエリは、`research`以降に指定します。
-
-```bash
-podman compose run --rm app python main.py research "調査したい内容"
 ```
 
 RSSリーダーのキャッシュは、Podmanの名前付きボリューム
