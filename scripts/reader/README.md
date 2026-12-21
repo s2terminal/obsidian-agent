@@ -27,7 +27,7 @@ podman compose run --rm app python main.py reader check --summarize
 - mise、またはPodmanとPodman Compose
 - `.env`に `OPENROUTER_API_KEY` とホスト側の必要なパスを設定
 - 要約文の生成に使うモデルは `READER_MODEL` で変更できる（OpenRouter のモデル slug）
-- 要約形式（一文か箇条書きか）の判定には、OpenRouter の Decisions API（`POST /api/v1/decisions`）を使う。判定に使うモデルは `READER_DECISION_MODEL` で変更できる。指定できるのは Decisions 用のモデルだけで、通常のチャットモデルは指定できない
+- 記事の重要度の判定には、OpenRouter の Decisions API（`POST /api/v1/decisions`）を使う。判定に使うモデルは `READER_DECISION_MODEL` で変更できる。指定できるのは Decisions 用のモデルだけで、通常のチャットモデルは指定できない
 - `READER_MODEL` や `READER_DECISION_MODEL` を変えたら `mise run feed_check` で確認する。`READER_MODEL` は OpenRouter に存在するかを、`READER_DECISION_MODEL` は Decisions 用のモデル一覧に存在するかを表示する
 
 ## ファイル構成
@@ -71,23 +71,28 @@ feeds:
 - `title`: 任意の表示名。RSS本体のタイトルより優先します。
 - `active`: `false` のフィードは処理しません。
 - `max_articles`: 最大要約件数。省略時は通常5件、取得時刻のない新規フィードは1件。
-- `importance`: 要約の詳しさ。省略時は `normal` 。
+- `importance`: 要約の詳しさ（フィード単位）。省略時は `normal` 。記事ごとに判定する重要度（1〜5）とは別の設定。
 - `type`: `markdown` を指定するとMarkdown形式として取得。URL末尾が `.md` または `.md.txt` の場合も自動判定。
 
 取得先、記事ID、キャッシュ、`status.yaml` の識別には引き続き `url` を使います。
 `web_url` の変更は次回生成する出力（要約の再試行を含む）に反映され、既存の出力ファイルは書き換えません。
 
-### importance（重要度）による要約の出し分け
+### 記事の重要度と要約形式
 
-フィードごとに `importance` を設定すると、要約の詳しさを切り替えられる。
+記事ごとに、判定モデル（`READER_DECISION_MODEL`）で重要度を判定し、重要度に応じて一文要約か箇条書き要約かを決める。
+判定した重要度は要約の先頭に出力する。
+
+### importance（フィード単位の設定）による要約の出し分け
+
+フィードごとに `importance` を設定すると、記事の重要度に関係なく要約形式を固定できる。
 
 | 値 | 挙動 |
 |---|---|
 | `high` | 常に詳細な箇条書き（3〜5個）で要約する |
-| `normal` | 記事内容から一文要約か箇条書き要約かを自動判定する（デフォルト） |
+| `normal` | 記事の重要度から一文要約か箇条書き要約かを決める（デフォルト） |
 | `low` | 詳細な要約はせず、常に140文字以内の一文で簡潔に要約する |
 
-重要でないフィード（`low`）では詳細な要約を省くことで、要約の判定LLM呼び出しも省略される。
+`high` と `low` のフィードでも、記事の重要度は判定して要約の先頭に出力する。
 
 ## チェックモード（reader check）
 

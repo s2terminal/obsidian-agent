@@ -5,12 +5,13 @@ import pytest
 
 from reader import summarizer as summarizer_module
 from reader.summarizer import (
-    SUMMARY_FORMAT_QUESTION,
+    IMPORTANCE_QUESTION,
     _summary_writer_instruction,
     describe_summary_error,
     forced_summary_format,
-    select_summary_format,
+    judge_importance,
     summarize,
+    summary_format_for_importance,
 )
 
 
@@ -18,8 +19,14 @@ def _completion(text: str | None):
     return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
 
-def _decision(choice: str) -> dict:
-    return {"answers": {"summary_format": {"type": "choice", "choice": choice, "confidence": 0.9}}}
+def _decision(score: float) -> dict:
+    """Decisions API の score 型の回答。score は criteria の添字（0〜4）の期待値。"""
+    return {"answers": {"importance": {"type": "score", "score": score, "confidence": 0.9}}}
+
+
+# 重要度 2（一文）と 4（箇条書き）になる回答
+LOW = _decision(1.0)
+HIGH = _decision(3.0)
 
 
 def make_client(*texts: str | None, decision: object = None) -> SimpleNamespace:
@@ -60,43 +67,59 @@ class TestWriterInstruction:
         assert "3〜5個の箇条書き" in instruction
 
 
-class TestSelectSummaryFormat:
+class TestJudgeImportance:
     async def test_calls_decisions_api(self, monkeypatch):
         monkeypatch.delenv("READER_DECISION_MODEL", raising=False)
-        client = make_client(decision=_decision("single_sentence"))
+        client = make_client(decision=_decision(2.2))
 
-        result = await select_summary_format(client, "My Title", "My content")
+        result = await judge_importance(client, "My Title", "My content")
 
-        assert result == "single_sentence"
+        assert result == 3
         args, kwargs = client.post.await_args
         assert args == ("/decisions",)
         assert kwargs["cast_to"] is object
         assert kwargs["body"] == {
             "model": "google/gemini-decision-2",
             "state": {"title": "My Title", "content": "My content"},
-            "questions": {"summary_format": SUMMARY_FORMAT_QUESTION},
+            "questions": {"importance": IMPORTANCE_QUESTION},
         }
         client.chat.completions.create.assert_not_awaited()
 
+    def test_question_has_five_levels(self):
+        assert IMPORTANCE_QUESTION["type"] == "score"
+        assert len(IMPORTANCE_QUESTION["criteria"]) == 5
+
     async def test_uses_decision_model_env(self, monkeypatch):
         monkeypatch.setenv("READER_DECISION_MODEL", "google/gemini-decision-1")
-        client = make_client(decision=_decision("bullet_list"))
+        client = make_client(decision=HIGH)
 
-        assert await select_summary_format(client, "Title", "Content") == "bullet_list"
+        await judge_importance(client, "Title", "Content")
+
         assert client.post.await_args.kwargs["body"]["model"] == "google/gemini-decision-1"
 
     async def test_truncates_content_at_8000_chars(self):
-        client = make_client(decision=_decision("bullet_list"))
+        client = make_client(decision=HIGH)
 
-        await select_summary_format(client, "Title", "x" * 10000)
+        await judge_importance(client, "Title", "x" * 10000)
 
         assert client.post.await_args.kwargs["body"]["state"]["content"] == "x" * 8000
 
     @pytest.mark.parametrize(
+        ("score", "expected"),
+        [(0, 1), (0.49, 1), (0.5, 2), (1.5, 3), (2.5, 4), (3.49, 4), (4, 5), (-1, 1), (9, 5)],
+    )
+    async def test_converts_score_to_level(self, score, expected):
+        client = make_client(decision=_decision(score))
+
+        assert await judge_importance(client, "Title", "Content") == expected
+
+    @pytest.mark.parametrize(
         "response",
         [
-            {"answers": {"summary_format": {"type": "refusal"}}},
-            {"answers": {"summary_format": {"type": "choice", "choice": "other"}}},
+            {"answers": {"importance": {"type": "refusal"}}},
+            {"answers": {"importance": {"type": "score", "score": "3"}}},
+            {"answers": {"importance": {"type": "score", "score": True}}},
+            {"answers": {"importance": {"type": "choice", "choice": "3"}}},
             {"answers": {}},
             {},
             None,
@@ -105,49 +128,79 @@ class TestSelectSummaryFormat:
     async def test_returns_none_for_unusable_response(self, response):
         client = make_client(decision=response)
 
-        assert await select_summary_format(client, "Title", "Content") is None
+        assert await judge_importance(client, "Title", "Content") is None
+
+
+class TestSummaryFormatForImportance:
+    @pytest.mark.parametrize(("importance", "expected"), [
+        (1, "single_sentence"),
+        (2, "single_sentence"),
+        (3, "bullet_list"),
+        (4, "bullet_list"),
+        (5, "bullet_list"),
+        (None, None),
+    ])
+    def test_two_or_less_is_single_sentence(self, importance, expected):
+        assert summary_format_for_importance(importance) == expected
 
 
 class TestSummarize:
-    async def test_returns_text(self):
-        client = make_client("- 要約ポイント1\n- 要約ポイント2", decision=_decision("bullet_list"))
+    async def test_prepends_importance(self):
+        client = make_client("- 要約ポイント1\n- 要約ポイント2", decision=HIGH)
 
         result = await summarize(client, "Test Title", "Test content body")
 
-        assert "要約ポイント1" in result
-        assert "要約ポイント2" in result
+        assert result == "重要度: 4/5 ★★★★☆\n\n- 要約ポイント1\n- 要約ポイント2"
 
-    async def test_writer_uses_selected_format(self):
-        client = make_client("一文要約", decision=_decision("single_sentence"))
+    async def test_low_importance_uses_single_sentence(self):
+        client = make_client("一文要約", decision=LOW)
 
-        await summarize(client, "Title", "Content")
+        result = await summarize(client, "Title", "Content")
 
+        assert result == "重要度: 2/5 ★★☆☆☆\n\n一文要約"
         writer_call = _calls(client)[0]
         assert "140文字以内の一文" in _message(writer_call, "system")
         assert "response_format" not in writer_call
 
-    async def test_strips_whitespace(self):
-        client = make_client("  - 要約  ", decision=_decision("single_sentence"))
+    async def test_high_importance_uses_bullet_list(self):
+        client = make_client("- 要約", decision=_decision(2.0))
+
+        await summarize(client, "Title", "Content")
+
+        assert "3〜5個の箇条書き" in _message(_calls(client)[0], "system")
+
+    async def test_unjudged_importance_falls_back_without_importance_line(self):
+        client = make_client("- 要約", decision={"answers": {"importance": {"type": "refusal"}}})
 
         result = await summarize(client, "Title", "Content")
 
         assert result == "- 要約"
+        assert "判定できなかった" in _message(_calls(client)[0], "system")
 
-    async def test_none_content_becomes_empty_string(self):
-        client = make_client(None, decision=_decision("single_sentence"))
+    async def test_strips_whitespace(self):
+        client = make_client("  - 要約  ", decision=LOW)
+
+        result = await summarize(client, "Title", "Content")
+
+        assert result == "重要度: 2/5 ★★☆☆☆\n\n- 要約"
+
+    @pytest.mark.parametrize("text", [None, "   "])
+    async def test_empty_summary_stays_empty(self, text):
+        # Raindrop は空の要約を失敗として扱うため、重要度だけの結果にしない
+        client = make_client(text, decision=LOW)
 
         assert await summarize(client, "Title", "Content") == ""
 
     async def test_uses_reader_model_env(self, monkeypatch):
         monkeypatch.setenv("READER_MODEL", "anthropic/claude-test")
-        client = make_client("要約", decision=_decision("single_sentence"))
+        client = make_client("要約", decision=LOW)
 
         await summarize(client, "Title", "Content")
 
         assert all(call["model"] == "anthropic/claude-test" for call in _calls(client))
 
     async def test_sends_title_and_content_to_llm(self):
-        client = make_client("- 要約", decision=_decision("single_sentence"))
+        client = make_client("- 要約", decision=LOW)
 
         await summarize(client, "My Title", "My content body")
 
@@ -158,17 +211,16 @@ class TestSummarize:
         assert client.post.await_args.kwargs["body"]["state"] == {"title": "My Title", "content": "My content body"}
 
     async def test_truncates_content_at_8000_chars(self):
-        client = make_client("- 要約", decision=_decision("single_sentence"))
+        client = make_client("- 要約", decision=LOW)
 
         await summarize(client, "Title", "x" * 10000)
 
-        for call in _calls(client):
-            text = _message(call, "user")
-            assert "x" * 8000 in text
-            assert "x" * 8001 not in text
+        text = _message(_calls(client)[0], "user")
+        assert "x" * 8000 in text
+        assert "x" * 8001 not in text
 
     async def test_excerpt_uses_excerpt_prompt(self):
-        client = make_client("- 抜粋要約")
+        client = make_client("- 抜粋要約", decision=HIGH)
 
         await summarize(client, "Title", "Excerpt", importance="high", content_kind="excerpt")
 
@@ -176,7 +228,7 @@ class TestSummarize:
 
     async def test_omits_trace_name_without_langfuse(self, monkeypatch):
         monkeypatch.setattr(summarizer_module, "_use_langfuse", False)
-        client = make_client("要約", decision=_decision("single_sentence"))
+        client = make_client("要約", decision=LOW)
 
         await summarize(client, "Title", "Content")
 
@@ -198,36 +250,34 @@ class TestForcedSummaryFormat:
         assert forced_summary_format(None) is None
 
 
-class TestSummarizeWithImportance:
-    async def test_low_importance_skips_selector(self):
-        client = make_client("短い一文要約")
+class TestSummarizeWithFeedImportance:
+    """フィード単位の importance 設定は要約形式だけを固定し、記事の重要度は判定し続ける。"""
+
+    async def test_low_feed_forces_single_sentence_but_keeps_importance(self):
+        client = make_client("短い一文要約", decision=HIGH)
 
         result = await summarize(client, "Title", "Content", importance="low")
 
-        assert result == "短い一文要約"
-        client.post.assert_not_awaited()
-        calls = _calls(client)
-        assert len(calls) == 1
-        assert "140文字以内の一文" in _message(calls[0], "system")
+        assert result == "重要度: 4/5 ★★★★☆\n\n短い一文要約"
+        client.post.assert_awaited_once()
+        assert "140文字以内の一文" in _message(_calls(client)[0], "system")
 
-    async def test_high_importance_skips_selector(self):
-        client = make_client("- 詳細1\n- 詳細2")
+    async def test_high_feed_forces_bullet_list_but_keeps_importance(self):
+        client = make_client("- 詳細1\n- 詳細2", decision=LOW)
 
         result = await summarize(client, "Title", "Content", importance="high")
 
-        assert "詳細1" in result
-        client.post.assert_not_awaited()
-        calls = _calls(client)
-        assert len(calls) == 1
-        assert "3〜5個の箇条書き" in _message(calls[0], "system")
+        assert result == "重要度: 2/5 ★★☆☆☆\n\n- 詳細1\n- 詳細2"
+        client.post.assert_awaited_once()
+        assert "3〜5個の箇条書き" in _message(_calls(client)[0], "system")
 
-    async def test_normal_importance_runs_selector(self):
-        client = make_client("- 要約", decision=_decision("bullet_list"))
+    async def test_normal_feed_uses_article_importance(self):
+        client = make_client("一文要約", decision=LOW)
 
         await summarize(client, "Title", "Content", importance="normal")
 
         client.post.assert_awaited_once()
-        assert len(_calls(client)) == 1
+        assert "140文字以内の一文" in _message(_calls(client)[0], "system")
 
 
 class TestDescribeSummaryError:

@@ -52,25 +52,32 @@ _IMPORTANCE_FORCED_FORMAT: dict[str, SummaryFormat] = {
 
 MAX_CONTENT_CHARS = 8000
 
-# 要約形式の判定は OpenRouter の Decisions API（POST /decisions）で行う。
-# 自由記述ではなく、criteria のキーのどれか一つが choice として返る。
-SUMMARY_FORMAT_QUESTION_KEY = "summary_format"
-SUMMARY_FORMAT_QUESTION: dict[str, Any] = {
-    "type": "choice",
-    "instructions": "与えられた記事を、一文形式と箇条書き形式のどちらで要約すべきかを判定してください。",
-    "criteria": {
-        "single_sentence": (
-            "人事発表、イベント告知、価格改定など、分析や解説を含まない簡単な事実報道。"
+# 記事の重要度は OpenRouter の Decisions API（POST /decisions）の score 型で5段階判定する。
+# 重要度の基準・一文要約にする境目・出力の表記は、ここが唯一の定義（README には書かない）。
+# score は criteria の添字（0〜4）の期待値として連続値で返るため、四捨五入して 1〜5 に直す。
+IMPORTANCE_QUESTION_KEY = "importance"
+IMPORTANCE_LEVELS = 5
+IMPORTANCE_QUESTION: dict[str, Any] = {
+    "type": "score",
+    "instructions": "与えられた記事の重要度を、読者が詳しく読む価値の大きさで5段階判定してください。",
+    "criteria": [
+        "1: ほとんど価値のない記事。宣伝や告知だけの記事、内容の薄い記事。",
+        (
+            "2: 人事発表、イベント告知、価格改定など、分析や解説を含まない簡単な事実報道。"
             "要点がほぼ1つで、短いニュースとして伝えれば十分な記事。"
         ),
-        "bullet_list": (
-            "新しいコンセプト、技術、知見を解説する記事。"
-            "重要なソフトウェアリリースや製品発表で、新機能や背景説明がある記事。"
-            "分析、考察、比較、意見を含む記事。"
-            "論点や要点が複数ある記事。"
+        (
+            "3: 新しいコンセプト、技術、知見を解説する記事。"
+            "新機能や背景説明があるソフトウェアリリースや製品発表。"
+            "筆者の経験、考察、意見を述べた記事。論点や要点が複数ある記事。"
         ),
-    },
+        "4: 深い分析や比較を含み、背景から理解する価値が高い記事。",
+        "5: 業界や技術の動向に大きな影響を与える、特に重要な発表や知見。",
+    ],
 }
+
+# この重要度以下の記事は一文で要約し、それより上は箇条書きで要約する
+SINGLE_SENTENCE_MAX_IMPORTANCE = 2
 
 
 def create_client() -> AsyncOpenAI:
@@ -175,38 +182,56 @@ async def _complete(client: AsyncOpenAI, *, system: str, user: str, name: str, *
 
 
 def build_decision_request(title: str, content: str) -> dict[str, Any]:
-    """要約形式を判定する Decisions API のリクエストボディを作る。"""
+    """重要度を判定する Decisions API のリクエストボディを作る。"""
     return {
         "model": get_decision_model(),
         "state": {"title": title, "content": content[:MAX_CONTENT_CHARS]},
-        "questions": {SUMMARY_FORMAT_QUESTION_KEY: SUMMARY_FORMAT_QUESTION},
+        "questions": {IMPORTANCE_QUESTION_KEY: IMPORTANCE_QUESTION},
     }
 
 
-def _parse_decision_response(response: object) -> SummaryFormat | None:
-    """Decisions API のレスポンスから要約形式を取り出す。拒否や想定外の形式なら None。"""
+def _parse_importance(response: object) -> int | None:
+    """Decisions API のレスポンスから重要度（1〜5）を取り出す。拒否や想定外の形式なら None。"""
     if not isinstance(response, dict):
         return None
     answers = response.get("answers")
     if not isinstance(answers, dict):
         return None
-    answer = answers.get(SUMMARY_FORMAT_QUESTION_KEY)
-    # 拒否されると {"type": "refusal"} が返る。choice 以外は判定できなかったものとして扱う
-    if not isinstance(answer, dict) or answer.get("type") != "choice":
+    answer = answers.get(IMPORTANCE_QUESTION_KEY)
+    # 拒否されると {"type": "refusal"} が返る。score 以外は判定できなかったものとして扱う
+    if not isinstance(answer, dict) or answer.get("type") != "score":
         return None
-    return _normalize_summary_format(answer.get("choice"))
+    score = answer.get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return None
+    # round() は偶数丸めなので、x.5 は常に切り上げる
+    level = int(score + 0.5) + 1
+    return min(max(level, 1), IMPORTANCE_LEVELS)
 
 
-@observe(name="summary_format_selector", capture_input=False)
-async def select_summary_format(client: AsyncOpenAI, title: str, content: str) -> SummaryFormat | None:
-    """記事が一文要約向きか箇条書き要約向きかを Decisions API で判定する。判定不能なら None。"""
+@observe(name="importance_judge", capture_input=False)
+async def judge_importance(client: AsyncOpenAI, title: str, content: str) -> int | None:
+    """記事の重要度を Decisions API で5段階判定する。判定不能なら None。"""
     # Decisions API は OpenAI SDK に専用メソッドがないため、汎用の post で呼ぶ（認証・リトライは SDK が行う）
     response = await client.post(
         "/decisions",
         cast_to=object,
         body=build_decision_request(title, content),
     )
-    return _parse_decision_response(response)
+    return _parse_importance(response)
+
+
+def summary_format_for_importance(importance: int | None) -> SummaryFormat | None:
+    """重要度から要約形式を決める。重要度が判定できなかった場合は None。"""
+    if importance is None:
+        return None
+    return "single_sentence" if importance <= SINGLE_SENTENCE_MAX_IMPORTANCE else "bullet_list"
+
+
+def format_importance(importance: int) -> str:
+    """要約結果に含める重要度の行を返す。"""
+    stars = "★" * importance + "☆" * (IMPORTANCE_LEVELS - importance)
+    return f"重要度: {importance}/{IMPORTANCE_LEVELS} {stars}"
 
 
 @observe(name="summarize", capture_input=False, capture_output=False)
@@ -218,18 +243,24 @@ async def summarize(
     importance: str = "normal",
     content_kind: ContentKind = "body",
 ) -> str:
+    """記事を要約する。判定できた場合は、先頭に記事の重要度（1〜5）の行を付ける。
+
+    importance はフィード単位の設定（high / normal / low）で、記事の重要度とは別のもの。
+    high / low のフィードでは要約形式を固定するが、記事の重要度は判定して要約結果に含める。
+    """
     message = build_user_message(title, content)
-    # 重要度で要約形式が強制される場合は、判定LLMを呼ばない
-    summary_format = forced_summary_format(importance)
-    if summary_format is None:
-        summary_format = await select_summary_format(client, title, content)
+    article_importance = await judge_importance(client, title, content)
+    summary_format = forced_summary_format(importance) or summary_format_for_importance(article_importance)
     result = await _complete(
         client,
         system=_summary_writer_instruction(summary_format, content_kind),
         user=message,
         name="summary_writer",
     )
-    return result.strip()
+    text = result.strip()
+    if article_importance is None or not text:
+        return text
+    return f"{format_importance(article_importance)}\n\n{text}"
 
 
 def describe_summary_error(exc: Exception) -> str:

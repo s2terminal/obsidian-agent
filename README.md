@@ -27,7 +27,7 @@ mise run feed_check -- --summarize --limit 1
 ```
 
 `feed_check` は設定のみを表示します。最初に、要約文の生成に使うモデル（`READER_MODEL`）が
-OpenRouter に存在するかと、要約形式の判定に使うモデル（`READER_DECISION_MODEL`）が
+OpenRouter に存在するかと、記事の重要度の判定に使うモデル（`READER_DECISION_MODEL`）が
 OpenRouter の Decisions 用モデルの一覧に存在するかも確認して表示します。
 `--fetch` を付けると実際にフィードを取得して
 件数を確認し、`--summarize` では要約まで行って標準出力に流します。

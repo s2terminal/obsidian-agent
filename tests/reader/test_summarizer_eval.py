@@ -18,6 +18,8 @@ EVAL_FILE = EVAL_DIR / "summarizer_eval.test.json"
 CONFIG_FILE = EVAL_DIR / "test_config.json"
 
 _PROMPT_PATTERN = re.compile(r"タイトル: (?P<title>.*?)\n\n内容:\n(?P<content>.*)", re.DOTALL)
+# 要約の先頭に付く重要度の行。期待する要約には含まれないため、採点の前に取り除く
+_IMPORTANCE_LINE_PATTERN = re.compile(r"\A重要度: \d/\d [★☆]+\n\n")
 
 
 class CharTokenizer:
@@ -55,8 +57,9 @@ def _threshold() -> float:
 @pytest.mark.parametrize(("title", "content", "expected"), _load_cases())
 async def test_summarizer_eval(title: str, content: str, expected: str):
     actual = await summarize(create_client(), title, content)
+    summary = _IMPORTANCE_LINE_PATTERN.sub("", actual)
 
     scorer = rouge_scorer.RougeScorer(["rouge1"], tokenizer=CharTokenizer())
-    score = scorer.score(expected, actual)["rouge1"].fmeasure
+    score = scorer.score(expected, summary)["rouge1"].fmeasure
     print(f"\nROUGE-1 F: {score:.3f}\n要約:\n{actual}")
     assert score >= _threshold()
