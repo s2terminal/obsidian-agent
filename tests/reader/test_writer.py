@@ -22,8 +22,8 @@ class TestWriteNews:
         content = render_news(articles)
 
         assert content == (
-            "## 2026/03/30\n\n"
-            "### [Feed](https://feed.example.com)\n\n"
+            "## [Feed](https://feed.example.com)\n\n"
+            "### 2026/03/30\n\n"
             "#### [Article](https://example.com)\n\n"
             "- point 1\n"
         )
@@ -40,8 +40,8 @@ class TestWriteNews:
         md_path = tmp_path / "2026" / "03-30.md"
         assert md_path.exists()
         content = md_path.read_text(encoding="utf-8")
-        assert "## 2026/03/30" in content
-        assert "### [Feed](https://feed.example.com)" in content
+        assert "## [Feed](https://feed.example.com)" in content
+        assert "### 2026/03/30" in content
         assert "#### [Article](https://example.com)" in content
         assert "- point 1" in content
 
@@ -60,7 +60,7 @@ class TestWriteNews:
 
         content = md_path.read_text(encoding="utf-8")
         assert "Old content" in content
-        assert "## 2026/03/30" in content
+        assert "### 2026/03/30" in content
 
     @patch("reader.writer.get_timezone", return_value=JST)
     @patch("reader.writer.datetime")
@@ -76,11 +76,38 @@ class TestWriteNews:
         write_news(articles, feed_out_dir=tmp_path)
 
         content = (tmp_path / "2026" / "03-30.md").read_text(encoding="utf-8")
-        assert "### [Feed A](https://a.com)" in content
-        assert "### [Feed B](https://b.com)" in content
+        assert "## [Feed A](https://a.com)" in content
+        assert "## [Feed B](https://b.com)" in content
         assert content.count("#### [A1]") == 1
         assert content.count("#### [A2]") == 1
         assert content.count("#### [B1]") == 1
+
+    def test_render_news_groups_by_feed_then_date_keeping_feed_order(self):
+        """フィードは入力順（feed yaml の順）、フィード内の日付は新しい順に並ぶ"""
+        articles = [
+            self._make_article(title="B-old", published="2026/03/29",
+                               feed_title="Feed B", feed_link="https://b.com"),
+            self._make_article(title="A1", published="2026/03/30",
+                               feed_title="Feed A", feed_link="https://a.com"),
+            self._make_article(title="B-new", published="2026/03/30",
+                               feed_title="Feed B", feed_link="https://b.com"),
+        ]
+
+        content = render_news(articles)
+
+        assert content == (
+            "## [Feed B](https://b.com)\n\n"
+            "### 2026/03/30\n\n"
+            "#### [B-new](https://example.com)\n\n"
+            "- point 1\n\n"
+            "### 2026/03/29\n\n"
+            "#### [B-old](https://example.com)\n\n"
+            "- point 1\n\n"
+            "## [Feed A](https://a.com)\n\n"
+            "### 2026/03/30\n\n"
+            "#### [A1](https://example.com)\n\n"
+            "- point 1\n"
+        )
 
     @patch("reader.writer.get_timezone", return_value=JST)
     @patch("reader.writer.datetime")

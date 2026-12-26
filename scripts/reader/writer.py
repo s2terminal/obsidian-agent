@@ -6,19 +6,20 @@ from reader.state import atomic_write
 
 
 def render_news(new_articles: list[dict]) -> str:
-    # 記事をフィードごとにグループ化
-    by_date: dict[str, dict[tuple[str, str], list[dict]]] = {}
+    # 記事をフィード→日付の順にグループ化する。
+    # フィードの並びは new_articles の出現順（feed yaml の順）を保つ。
+    by_feed: dict[tuple[str, str], dict[str, list[dict]]] = {}
     for article in new_articles:
-        date_key = article["published"]
         feed_key = (article.get("feed_title", ""), article.get("feed_link", ""))
-        by_date.setdefault(date_key, {}).setdefault(feed_key, []).append(article)
+        date_key = article["published"]
+        by_feed.setdefault(feed_key, {}).setdefault(date_key, []).append(article)
 
     lines: list[str] = []
-    for date_str in sorted(by_date.keys(), reverse=True):
-        lines.append(f"## {date_str}\n")
-        for (feed_title, feed_link), articles in by_date[date_str].items():
-            lines.append(f"### [{feed_title}]({feed_link})\n")
-            for article in articles:
+    for (feed_title, feed_link), by_date in by_feed.items():
+        lines.append(f"## [{feed_title}]({feed_link})\n")
+        for date_str in sorted(by_date.keys(), reverse=True):
+            lines.append(f"### {date_str}\n")
+            for article in by_date[date_str]:
                 lines.append(f"#### [{article['title']}]({article['link']})\n")
                 if article.get("summary"):
                     if article.get("content_kind") == "excerpt":
