@@ -1,6 +1,6 @@
 [tools]
 # .python-version / pyproject.toml の requires-python と揃える
-python = "3.14.9"
+python = "3.14.11"
 node = "lts"
 npm = "latest"
 uv = "latest"

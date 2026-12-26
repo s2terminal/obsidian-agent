@@ -1,4 +1,4 @@
-FROM docker.io/library/python:3.14.9-slim AS base
+FROM docker.io/library/python:3.14.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
