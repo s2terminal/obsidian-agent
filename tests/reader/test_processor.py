@@ -56,7 +56,7 @@ class TestProcessFeed:
         expected_article_link = web_url or ("https://example.com/old.md" if retry else url)
         assert articles[0]["link"] == expected_article_link
         rendered = render_news(articles)
-        assert f"### [更新]({expected_link})" in rendered
+        assert f"## [更新]({expected_link})" in rendered
         assert f"#### [{articles[0]['title']}]({expected_article_link})" in rendered
         assert self._load_cache(url) == {}
         assert cache_path(url, self.cache_dir).exists()
