@@ -42,12 +42,13 @@ def fake_openrouter_models(monkeypatch):
     output_modalities="decisions" のときは Decisions モデルの一覧を返す。
     """
     from reader import model_check
+    from reader.config import DEFAULT_DECISION_MODEL, DEFAULT_MODEL
 
     models = {
-        "google/gemini-3.8-flash": {"id": "google/gemini-3.8-flash"},
+        DEFAULT_MODEL: {"id": DEFAULT_MODEL},
     }
     decision_models = {
-        "google/gemini-decision-2": {"id": "google/gemini-decision-2"},
+        DEFAULT_DECISION_MODEL: {"id": DEFAULT_DECISION_MODEL},
     }
 
     def fake_fetch(output_modalities=None):

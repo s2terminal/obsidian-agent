@@ -6,6 +6,7 @@ import pytest
 
 from reader import model_check
 from reader.checker import check
+from reader.config import DEFAULT_DECISION_MODEL, DEFAULT_MODEL
 from reader.model_check import (
     check_decision_model,
     check_reader_model,
@@ -78,7 +79,7 @@ class TestCheckReaderModel:
 
         result = check_reader_model()
 
-        assert result.model == "google/gemini-3.8-flash"
+        assert result.model == DEFAULT_MODEL
         assert result.ok is None
         assert result.message == "確認できませんでした（TimeoutError）"
 
@@ -86,12 +87,12 @@ class TestCheckReaderModel:
 class TestCheckDecisionModel:
     def test_fetches_decision_models(self, monkeypatch):
         monkeypatch.delenv("READER_DECISION_MODEL", raising=False)
-        fetch = MagicMock(return_value=DECISION_MODELS)
+        fetch = MagicMock(return_value={DEFAULT_DECISION_MODEL: {"id": DEFAULT_DECISION_MODEL}})
         monkeypatch.setattr(model_check, "fetch_openrouter_models", fetch)
 
         result = check_decision_model()
 
-        assert result.model == "google/gemini-decision-2"
+        assert result.model == DEFAULT_DECISION_MODEL
         assert result.ok is True
         fetch.assert_called_once_with("decisions")
 
@@ -178,8 +179,8 @@ def test_check_prints_model_before_feeds(tmp_path, monkeypatch, capsys):
     check()
 
     output = capsys.readouterr().out
-    assert output.startswith("モデル: google/gemini-3.8-flash（READER_MODEL 未設定のため既定値）\n")
+    assert output.startswith(f"モデル: {DEFAULT_MODEL}（READER_MODEL 未設定のため既定値）\n")
     assert "    確認         : OK：OpenRouter に存在\n" in output
-    assert "判定モデル: google/gemini-decision-2（READER_DECISION_MODEL 未設定のため既定値）\n" in output
+    assert f"判定モデル: {DEFAULT_DECISION_MODEL}（READER_DECISION_MODEL 未設定のため既定値）\n" in output
     assert "    確認         : OK：Decisions モデルとして存在\n" in output
     assert output.index("判定モデル") < output.index("フィード数: 0")
