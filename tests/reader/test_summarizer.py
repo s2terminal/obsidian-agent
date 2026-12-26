@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from reader import summarizer as summarizer_module
+from reader.config import DEFAULT_DECISION_MODEL
 from reader.summarizer import (
     IMPORTANCE_QUESTION,
     _summary_writer_instruction,
@@ -79,7 +80,7 @@ class TestJudgeImportance:
         assert args == ("/decisions",)
         assert kwargs["cast_to"] is object
         assert kwargs["body"] == {
-            "model": "google/gemini-decision-2",
+            "model": DEFAULT_DECISION_MODEL,
             "state": {"title": "My Title", "content": "My content"},
             "questions": {"importance": IMPORTANCE_QUESTION},
         }

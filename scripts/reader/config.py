@@ -32,7 +32,7 @@ SCRIPT_DIR = Path(__file__).parent
 CACHE_DIR = SCRIPT_DIR / ".cache"
 
 # OpenRouter のモデル slug。READER_MODEL 環境変数で上書きできる
-DEFAULT_MODEL = "google/gemini-3.8-flash"
+DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 # 要約形式の判定に使う OpenRouter Decisions API のモデル slug。READER_DECISION_MODEL 環境変数で上書きできる
 DEFAULT_DECISION_MODEL = "google/gemini-decision-2"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
